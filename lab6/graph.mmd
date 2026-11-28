@@ -1,0 +1,57 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	classify(classify)
+	extract_facts(extract_facts)
+	retrieve(retrieve)
+	tool(tool)
+	support(support)
+	interview(interview)
+	rag_answer(rag_answer)
+	no_context(no_context)
+	smalltalk(smalltalk)
+	finalize(finalize)
+	greet(greet)
+	compact_memory(compact_memory)
+	__end__([<p>__end__</p>]):::last
+	__start__ -.-> classify;
+	__start__ -.-> compact_memory;
+	__start__ -.-> greet;
+	classify -.-> extract_facts;
+	classify -.-> interview;
+	classify -.-> no_context;
+	classify -.-> rag_answer;
+	classify -.-> retrieve;
+	classify -.-> smalltalk;
+	classify -.-> support;
+	classify -.-> tool;
+	extract_facts -.-> interview;
+	extract_facts -.-> no_context;
+	extract_facts -.-> rag_answer;
+	extract_facts -.-> retrieve;
+	extract_facts -.-> smalltalk;
+	extract_facts -.-> support;
+	extract_facts -.-> tool;
+	finalize -.-> __end__;
+	finalize -.-> compact_memory;
+	interview --> finalize;
+	no_context --> finalize;
+	rag_answer --> finalize;
+	retrieve -.-> interview;
+	retrieve -.-> no_context;
+	retrieve -.-> rag_answer;
+	retrieve -.-> smalltalk;
+	retrieve -.-> support;
+	retrieve -.-> tool;
+	smalltalk --> finalize;
+	support --> finalize;
+	tool --> finalize;
+	compact_memory --> __end__;
+	greet --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc

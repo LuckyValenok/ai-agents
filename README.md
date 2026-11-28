@@ -10,6 +10,8 @@
 
 Лабораторная работа №5 — RAG в цикле вопросов-ответов: справочник путешественника, поиск bge-m3, ответы со ссылками на источники — в [разделе ниже](#лр-5-rag-в-цикле-вопросов-ответов) и в папке [`lab5/`](lab5/).
 
+Лабораторная работа №6 — вся логика ЛР 5 перенесена на LangGraph: узлы, условные рёбра, checkpointer и store — в [разделе ниже](#лр-6-перенос-на-langgraph) и в папке [`lab6/`](lab6/).
+
 ## Предметная область
 
 **TripMate** помогает спланировать поездку. Пользователь спрашивает обычным языком, а ассистент
@@ -283,3 +285,121 @@ RAG встроен в те же ветвления, что и в ДЗ 3: инс�
 - Резюме разговора по-прежнему пишет 3B-модель, и в нём бывают искажения.
 - База знаний учебная: сведения на конец 2025 года, в каждом документе стоит пометка
   «проверяйте на официальных сайтах».
+
+## ЛР 6. Перенос на LangGraph
+
+Вся логика ЛР 5 (а значит, и ДЗ 2–3, на которых она стоит) выражена графом **LangGraph**:
+анкета и профиль, окно с суммаризацией, роутер с негативом и настойчивостью, уровень пользователя,
+инструменты с разбором параметров, RAG со ссылками и ветка «нет в справочнике».
+
+```
+lab6/tripmate_graph.ipynb   # ноутбук: весь код + демонстрация в двух процессах ядра (уже выполнен)
+lab6/graph.mmd              # схема графа (Mermaid), выгружена из LangGraph
+lab6/memory_export.json     # профили из LangGraph Store после демо (olga, dmitry)
+lab6/notes/*.md             # файлы, сохранённые агентом
+lab6/run_demo.py            # перевыполняет ноутбук с нуля: процесс 1 → процесс 2
+```
+
+```bash
+uv sync                    # добавились langgraph и langgraph-checkpoint-sqlite
+scripts/start_local.sh     # нужны :8083 (Qwen) и :8084 (bge-m3)
+uv run lab6/run_demo.py
+```
+
+`checkpoints.sqlite` (состояние диалогов) и `store.sqlite` (профили) создаются при запуске и в git не хранятся.
+
+**Что чем стало**
+
+| в ЛР 5 | в ЛР 6 |
+|---|---|
+| `RunnableWithMessageHistory` + `SummaryBufferHistory` | `messages` в состоянии + checkpointer `SqliteSaver` (`thread_id` = `user_id`); узел `compact_memory` сворачивает окно в резюме через `RemoveMessage` |
+| `FactMemory(BaseChatMemory)` + `memory.json` | LangGraph Store (`SqliteStore`, пространство `("profiles",)`); узел `extract_facts` |
+| роутер и счётчик раздражения в объекте агента | узел `classify`; `frustration` — поле состояния |
+| поиск в методе агента, тема в атрибуте | узел `retrieve`; `rag_place` — поле состояния |
+| `RunnableBranch` (ветки и уровень) | условные рёбра к узлам `tool`, `support`, `interview`, `rag_answer`, `no_context`, `smalltalk` |
+| хвост анкеты в `respond()` | узел `finalize` |
+| приветствие и выход — методы агента | узлы `greet` и `compact_memory`, выбор — по полю `command` с `START` |
+| колбэки служебной панели | `graph.stream(stream_mode=["custom", "updates"])`: события из `runtime.stream_writer` и пройденный путь |
+| база знаний в агенте | контекст запуска `TripContext` (`context_schema`), узлы получают его через `Runtime` |
+
+Инструменты (`ToolInvoker`, `SaveNoteTool`), роутер, база знаний, поиск и промпты переиспользованы из ЛР 5.
+
+**Граф**
+
+```mermaid
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	classify(classify)
+	extract_facts(extract_facts)
+	retrieve(retrieve)
+	tool(tool)
+	support(support)
+	interview(interview)
+	rag_answer(rag_answer)
+	no_context(no_context)
+	smalltalk(smalltalk)
+	finalize(finalize)
+	greet(greet)
+	compact_memory(compact_memory)
+	__end__([<p>__end__</p>]):::last
+	__start__ -.-> classify;
+	__start__ -.-> compact_memory;
+	__start__ -.-> greet;
+	classify -.-> extract_facts;
+	classify -.-> interview;
+	classify -.-> no_context;
+	classify -.-> rag_answer;
+	classify -.-> retrieve;
+	classify -.-> smalltalk;
+	classify -.-> support;
+	classify -.-> tool;
+	extract_facts -.-> interview;
+	extract_facts -.-> no_context;
+	extract_facts -.-> rag_answer;
+	extract_facts -.-> retrieve;
+	extract_facts -.-> smalltalk;
+	extract_facts -.-> support;
+	extract_facts -.-> tool;
+	finalize -.-> __end__;
+	finalize -.-> compact_memory;
+	interview --> finalize;
+	no_context --> finalize;
+	rag_answer --> finalize;
+	retrieve -.-> interview;
+	retrieve -.-> no_context;
+	retrieve -.-> rag_answer;
+	retrieve -.-> smalltalk;
+	retrieve -.-> support;
+	retrieve -.-> tool;
+	smalltalk --> finalize;
+	support --> finalize;
+	tool --> finalize;
+	compact_memory --> __end__;
+	greet --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
+```
+
+**Что показывает демонстрация**
+
+- **Процесс 1, Ольга с нуля.** В панели виден путь каждой реплики: анкета —
+  `classify → extract_facts → interview → finalize`, вопрос — `classify → retrieve → rag_answer → finalize`,
+  инструмент — `classify → tool → finalize`, недовольство — `… → support`, кебаб — `… → no_context`.
+  Когда окно переполняется, добавляется `→ compact_memory`.
+- **Процесс 2, новый PID.** Из checkpointer восстановлены резюме (5 событий) и тема «Стамбул», из store —
+  профиль. В потоке 86 чекпоинтов, по ним видна история шагов графа. Агент здоровается по резюме,
+  на «Напомни…» отвечает по нему же, а «А какой паспорт нужен?» ищет по Стамбулу, взятому из
+  восстановленного состояния.
+- **Дмитрий (опытный, Париж).** Тот же узел `rag_answer`, но стиль выбран по уровню из store.
+- **Оценки ЛР 5 на тех же функциях:** поиск — hit@1 13/14 с местом против 12/14 без него; ответы —
+  7/7 с RAG против 0–1/7 без него (меняется от прогона к прогону).
+
+**Что нашлось при переносе**
+
+- `SqliteSaver` и `SqliteStore` нельзя открывать на одном подключении SQLite: оба управляют транзакциями
+  (`cannot commit - no transaction is active`). Нужны два подключения, у store — с `isolation_level=None`.
+- «Напомни, о чём мы говорили?» в ЛР 5 не встречалось, а здесь вопрос уходил в поиск и получал
+  «в справочнике этого нет». Добавлен маркер: такие вопросы идут в ответ по резюме, минуя `retrieve`.
+- Имя файла для `save_note` модель брала из строки «Источники» прошлого ответа (`first_trip.md`).
+  Теперь имя файла проверяется только по реплике пользователя.

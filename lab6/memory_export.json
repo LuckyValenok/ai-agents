@@ -1,0 +1,28 @@
+{
+  "dmitry": {
+    "facts": {
+      "name": "Дмитрий",
+      "home_city": "Санкт-Петербург",
+      "destination": "Париж",
+      "travel_dates": "выходные в декабре",
+      "budget": "60 тысяч рублей",
+      "experience": "объездил больше 30 стран"
+    },
+    "other_facts": [],
+    "level": "опытный",
+    "updated_at": "2026-11-29T03:12:30"
+  },
+  "olga": {
+    "facts": {
+      "name": "Ольга",
+      "home_city": "Москва",
+      "destination": "Стамбул",
+      "travel_dates": "декабрь, неделю",
+      "budget": "100 тысяч рублей",
+      "experience": "первичная поездка"
+    },
+    "other_facts": [],
+    "level": "новичок",
+    "updated_at": "2026-11-29T03:11:31"
+  }
+}

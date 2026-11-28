@@ -7,3 +7,6 @@ logs/*.pid
 .idea/
 hw2/*.tmp
 hw3/*.tmp
+lab5/*.tmp
+lab5/index.json
+lab5/index.meta.json

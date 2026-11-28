@@ -6,3 +6,4 @@ logs/server-*.log
 logs/*.pid
 .idea/
 hw2/*.tmp
+hw3/*.tmp
